@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShopGuard</title>
+<style>
+:root{--ink:#16213a;--bg:#eef2f7;--card:#fff;--acc:#ff5a36;--line:#d5dce8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:1.4rem;letter-spacing:.5px}h2{font-size:1.1rem;margin:0 0 10px}
+main{max-width:760px;margin:20px auto;padding:0 16px;display:grid;gap:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+input{padding:8px;border:1px solid var(--line);border-radius:6px;margin-right:6px;font:inherit}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button.alt{background:var(--ink)}button:focus-visible,input:focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li b{flex:1}.ok{color:#127a3d}.err{color:#b3261e}#msg{min-height:1.5em;margin:0}
+</style></head><body>
+<header><h1>ShopGuard</h1><span><span id="who" data-testid="who"></span> <button class="alt" id="logout" data-testid="logout" hidden>Log out</button></span></header>
+<main>
+<p id="msg" data-testid="message" role="status"></p>
+<section id="auth"><h2>Account</h2>
+<input id="email" data-testid="email" placeholder="Email" type="email" aria-label="Email">
+<input id="password" data-testid="password" placeholder="Password" type="password" aria-label="Password">
+<button id="login" data-testid="login">Log in</button> <button class="alt" id="register" data-testid="register">Register</button></section>
+<section><h2>Products</h2><ul id="products" data-testid="products"></ul></section>
+<section id="cartBox" hidden><h2>Your cart</h2><ul id="cart" data-testid="cart"></ul>
+<p>Subtotal: $<span id="subtotal" data-testid="subtotal">0</span> &nbsp; Discount: <span id="discount" data-testid="discount">0</span>% &nbsp; Total: $<span id="total" data-testid="total">0</span></p>
+<input id="coupon" data-testid="coupon" placeholder="Coupon code" aria-label="Coupon code"><button class="alt" id="applyCoupon" data-testid="apply-coupon">Apply coupon</button>
+<button id="checkout" data-testid="checkout">Place order</button></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);let token=localStorage.getItem("sg_token");
+const api=async(p,m="GET",b)=>{const r=await fetch("/api/"+p,{method:m,headers:{"Content-Type":"application/json",...(token&&{Authorization:"Bearer "+token})},body:b&&JSON.stringify(b)});return{ok:r.ok,data:await r.json().catch(()=>({}))}};
+const msg=(t,bad)=>{$("#msg").textContent=t;$("#msg").className=bad?"err":"ok"};
+const creds=()=>({email:$("#email").value,password:$("#password").value});
+async function render(){
+ const p=await api("products");
+ $("#products").innerHTML=(p.data||[]).map(x=>`<li data-testid="product-${x.id}"><b>${x.name}</b><span>$${x.price}</span><span data-testid="stock-${x.id}">${x.stock>=0?"In stock":"Out of stock"}</span><button data-testid="add-${x.id}" onclick="add(${x.id})">Add to cart</button></li>`).join("");
+ $("#auth").hidden=!!token;$("#cartBox").hidden=!token;$("#logout").hidden=!token;$("#who").textContent=token?"Signed in":"";
+ if(token){const c=await api("cart");if(!c.ok)return out();
+  $("#cart").innerHTML=c.data.items.map(i=>`<li data-testid="cart-item-${i.productId}"><b>${i.name}</b><span>x${i.qty}</span><span>$${i.price}</span></li>`).join("");
+  $("#subtotal").textContent=c.data.subtotal;$("#discount").textContent=c.data.discount;$("#total").textContent=c.data.total}}
+function out(){token=null;localStorage.removeItem("sg_token");render()}
+async function add(id){const r=await api("cart","POST",{productId:id,qty:1});r.ok?msg("Added to cart"):msg(r.data.error||"Log in to add items",1);render()}
+$("#register").onclick=async()=>{const r=await api("register","POST",creds());r.ok?msg("Account created. You can log in now."):msg(r.data.error||"Registration failed",1)};
+$("#login").onclick=async()=>{const r=await api("login","POST",creds());if(!r.ok)return msg(r.data.error,1);token=r.data.token;localStorage.setItem("sg_token",token);msg("Logged in");render()};
+$("#logout").onclick=out;
+$("#applyCoupon").onclick=async()=>{const r=await api("coupons","POST",{code:$("#coupon").value});r.ok?msg("Coupon applied"):msg(r.data.error,1);render()};
+$("#checkout").onclick=async()=>{const r=await api("orders","POST");r.ok?msg("Order #"+r.data.id+" placed. Total $"+r.data.total):msg(r.data.error,1);render()};
+render();
+</script></body></html>
